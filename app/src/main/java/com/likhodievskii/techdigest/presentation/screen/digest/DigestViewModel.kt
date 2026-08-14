@@ -12,6 +12,8 @@ import com.likhodievskii.techdigest.domain.usecase.digest.GetAllSubscriptionsUse
 import com.likhodievskii.techdigest.domain.usecase.digest.RemoveSubscriptionUseCase
 import com.likhodievskii.techdigest.domain.usecase.digest.UpdateArticlesForAllSubscriptionsUseCase
 import com.likhodievskii.techdigest.domain.usecase.favorite.AddFavoriteArticleUseCase
+import com.likhodievskii.techdigest.domain.usecase.favorite.GetAllFavoriteArticlesUseCase
+import com.likhodievskii.techdigest.domain.usecase.favorite.RemoveFavoriteArticleUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +34,10 @@ class DigestViewModel @Inject constructor(
     private val clearAllArticleUseCase: ClearAllArticleUseCase,
     private val updateArticlesForAllSubscriptionsUseCase: UpdateArticlesForAllSubscriptionsUseCase,
     private val getAllArticleUseCase: GetAllArticlesByTopicsUseCase,
-    private val addFavoriteArticleUseCase: AddFavoriteArticleUseCase
+
+    private val addFavoriteArticleUseCase: AddFavoriteArticleUseCase,
+    private val removeFavoriteArticleUseCase: RemoveFavoriteArticleUseCase,
+    private val getAllFavoriteArticlesUseCase: GetAllFavoriteArticlesUseCase
 ) : ViewModel() {
     private val _state = MutableStateFlow(DigestState())
     val state = _state
@@ -40,15 +45,11 @@ class DigestViewModel @Inject constructor(
     init {
         observeSubscriptions()
         observeArticles()
+        observeFavoriteArticles()
     }
 
     fun processCommand(command: DigestCommand) {
         when (command) {
-            is DigestCommand.AddFavoriteArticle -> {
-                viewModelScope.launch {
-                    addFavoriteArticleUseCase(command.article)
-                }
-            }
 
             DigestCommand.ClearArticles -> {
                 val topics = state.value.selectedSubscriptions
@@ -59,11 +60,11 @@ class DigestViewModel @Inject constructor(
 
             DigestCommand.ClickSubscribe -> {
                 viewModelScope.launch {
+                    val topic = state.value.query.trim()
+                    if (topic.isNotBlank()) {
+                        addSubscriptionUseCase(topic)
+                    }
                     _state.update { previousState ->
-                        val topic = state.value.query.trim()
-                        if (topic.isNotBlank()) {
-                            addSubscriptionUseCase(topic)
-                        }
                         previousState.copy(query = "")
                     }
                 }
@@ -77,7 +78,12 @@ class DigestViewModel @Inject constructor(
 
             DigestCommand.RefreshData -> {
                 viewModelScope.launch {
-                    updateArticlesForAllSubscriptionsUseCase()
+                    _state.update { it.copy(isRefreshing = true) }
+                    try {
+                        updateArticlesForAllSubscriptionsUseCase()
+                    } finally {
+                        _state.update { it.copy(isRefreshing = false) }
+                    }
                 }
             }
 
@@ -93,6 +99,16 @@ class DigestViewModel @Inject constructor(
                     val isSelected = subscriptions[command.topic] ?: false
                     subscriptions[command.topic] = !isSelected
                     previousState.copy(subscriptions = subscriptions)
+                }
+            }
+
+            is DigestCommand.ToggleFavoriteArticle -> {
+                viewModelScope.launch {
+                    if (command.article.url in state.value.favoriteArticleUrls) {
+                        removeFavoriteArticleUseCase(command.article)
+                    } else {
+                        addFavoriteArticleUseCase(command.article)
+                    }
                 }
             }
         }
@@ -121,6 +137,13 @@ class DigestViewModel @Inject constructor(
         }.launchIn(viewModelScope)
     }
 
+    private fun observeFavoriteArticles() {
+        getAllFavoriteArticlesUseCase().onEach { favorites ->
+            _state.update { previousState ->
+                previousState.copy(favoriteArticleUrls = favorites.map { it.url }.toSet())
+            }
+        }.launchIn(viewModelScope)
+    }
 }
 
 sealed interface DigestCommand {
@@ -130,7 +153,7 @@ sealed interface DigestCommand {
     data object ClearArticles : DigestCommand
     data class ToggleTopicSelection(val topic: String) : DigestCommand
     data class RemoveSubscription(val topic: String) : DigestCommand
-    data class AddFavoriteArticle(val article: Article) : DigestCommand
+    data class ToggleFavoriteArticle(val article: Article) : DigestCommand
 
 }
 
@@ -138,10 +161,15 @@ sealed interface DigestCommand {
 data class DigestState(
     val query: String = "",
     val subscriptions: Map<String, Boolean> = mapOf(),
-    val articles: List<Article> = listOf()
+    val articles: List<Article> = listOf(),
+    val isRefreshing: Boolean = false,
+    val favoriteArticleUrls: Set<String> = emptySet()
 ) {
     val selectedSubscriptions
         get() = subscriptions
             .filter { it.value }
             .map { it.key }
+
+    val subscribeButtonEnabled
+        get() = query.isNotBlank()
 }

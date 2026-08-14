@@ -8,7 +8,7 @@ interface DevToApiService {
     @GET("api/articles/search")
     suspend fun loadArticlesByQuery(
         @Query("q") query: String,
-        @Query("top") daysBack : Int = 7
+        @Query("top") daysBack : Int = 14
     ): List<DevToArticlesResponseDto>
 
 }

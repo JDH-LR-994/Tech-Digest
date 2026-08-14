@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.likhodievskii.techdigest.presentation.screen.digest
 
@@ -11,48 +11,50 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ReadMore
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil3.compose.AsyncImage
 import com.likhodievskii.techdigest.domain.entity.Article
 import com.likhodievskii.techdigest.presentation.util.toReadableDate
+
 
 @Composable
 fun DigestScreen(
@@ -60,35 +62,83 @@ fun DigestScreen(
     viewModel: DigestViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val pullToRefreshState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        state = pullToRefreshState,
+        onRefresh = {
+            viewModel.processCommand(DigestCommand.RefreshData)
+        },
+        modifier = modifier.fillMaxSize(),
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pullToRefreshState,
+                isRefreshing = state.isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = MaterialTheme.colorScheme.surface,
+                color  = MaterialTheme.colorScheme.primary
+            )
+        }
+    ) {
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         topBar = {
-            TopDigestBar(
-                query = state.query,
-                onQueryChange = {
-                    viewModel.processCommand(DigestCommand.InputTopic(it))
+            TopAppBar(
+                title = {
+                    Text(text = "Tech Digest")
                 },
-                onSearch = {
-                    viewModel.processCommand(DigestCommand.ClickSubscribe)
-                },
-                scrollBehavior = scrollBehavior
+                actions = {
+                    IconButton(
+                        onClick = {
+                            viewModel.processCommand(DigestCommand.ClearArticles)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Clear,
+                            contentDescription = "Clear all articles"
+                        )
+                    }
+                }
             )
         }
     ) { innerPadding ->
-        LazyColumn(
-            contentPadding = innerPadding
-        ) {
-            items(state.articles) { article ->
-                ArticleCard(
-                    modifier = Modifier.padding(8.dp),
-                    article = article,
-                    onFavoriteClick = {
-                        viewModel.processCommand(DigestCommand.AddFavoriteArticle(article = it))
+
+            LazyColumn(
+                contentPadding = innerPadding,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    DigestSearchBar(
+                        query = state.query,
+                        onQueryChange = {
+                            viewModel.processCommand(DigestCommand.InputTopic(it))
+                        },
+                        isSubscribeButtonEnabled = state.subscribeButtonEnabled,
+                        onSearch = {
+                            viewModel.processCommand(DigestCommand.ClickSubscribe)
+                        }
+                    )
+                }
+                if (state.articles.isNotEmpty()) {
+                    item {
+
                     }
-                )
+                    items(state.articles) { article ->
+                        ArticleCard(
+                            modifier = Modifier.padding(8.dp),
+                            article = article,
+                            isFavorite = article.url in state.favoriteArticleUrls,
+                            onFavoriteClick = {
+                                viewModel.processCommand(DigestCommand.ToggleFavoriteArticle(article = it))
+                            }
+                        )
+                    }
+                } else {
+                    item {
+
+                    }
+                }
             }
         }
     }
@@ -97,6 +147,7 @@ fun DigestScreen(
 @Composable
 fun ArticleCard(
     modifier: Modifier = Modifier,
+    isFavorite: Boolean,
     onFavoriteClick: (Article) -> Unit,
     article: Article
 ) {
@@ -106,6 +157,10 @@ fun ArticleCard(
             val intent = Intent(Intent.ACTION_VIEW, article.url.toUri())
             context.startActivity(intent)
         },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = CardDefaults.outlinedCardBorder(),
         modifier = modifier
             .fillMaxWidth(),
         elevation = CardDefaults.cardElevation(
@@ -116,11 +171,10 @@ fun ArticleCard(
             AsyncImage(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn( max = 200.dp),
-                contentScale = ContentScale.FillWidth,
+                    .heightIn(max = 200.dp),
+                contentScale = ContentScale.Fit,
                 model = imageUrl,
                 contentDescription = null,
-
                 )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -146,30 +200,26 @@ fun ArticleCard(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-
-            Button(
-                modifier = Modifier
-                    .padding(horizontal = 8.dp)
-                    .weight(1f),
-                onClick = {
+            IconToggleButton(
+                checked = isFavorite,
+                onCheckedChange = {
                     onFavoriteClick(article)
                 }
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Favorite,
-                    contentDescription = "Add to favorite"
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Remove from favorite" else "Add to favorite",
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "Add favorite")
             }
-            Button(
-                modifier = Modifier
-                    .padding(horizontal = 8.dp)
-                    .weight(1f),
+            IconButton(
                 onClick = {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -186,8 +236,6 @@ fun ArticleCard(
                     imageVector = Icons.Rounded.Share,
                     contentDescription = "Share article"
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "Share")
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
@@ -195,48 +243,52 @@ fun ArticleCard(
 }
 
 @Composable
-fun TopDigestBar(
+fun DigestSearchBar(
     modifier: Modifier = Modifier,
     query: String,
+    isSubscribeButtonEnabled: Boolean,
     onQueryChange: (String) -> Unit,
     onSearch: () -> Unit,
-    scrollBehavior: TopAppBarScrollBehavior
 ) {
-    TopAppBar(
-        modifier = modifier,
-        title = {
-            TextField(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 24.dp),
-                shape = CircleShape,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null
-                    )
-                },
-                placeholder = { Text("What interests you?") },
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent
+    OutlinedTextField(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 24.dp),
+        shape = CircleShape,
+        trailingIcon = {
+            FilledIconButton(
+                modifier = Modifier.padding(8.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                keyboardActions = KeyboardActions(
-                    onSearch = { onSearch() }
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                enabled = isSubscribeButtonEnabled,
+                onClick = onSearch
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = ""
+                )
+            }
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null
             )
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Color.Transparent,
-            scrolledContainerColor = Color.Transparent
+        placeholder = { Text("What interests you?") },
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            disabledContainerColor = MaterialTheme.colorScheme.surface,
         ),
-        scrollBehavior = scrollBehavior
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
     )
 }
-
-
-
