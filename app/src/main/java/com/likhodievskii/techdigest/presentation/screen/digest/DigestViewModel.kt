@@ -50,7 +50,6 @@ class DigestViewModel @Inject constructor(
 
     fun processCommand(command: DigestCommand) {
         when (command) {
-
             DigestCommand.ClearArticles -> {
                 val topics = state.value.selectedSubscriptions
                 viewModelScope.launch {
@@ -111,6 +110,12 @@ class DigestViewModel @Inject constructor(
                     }
                 }
             }
+
+            DigestCommand.ToggleShowAllChips -> {
+                _state.update { previousState ->
+                    previousState.copy(showAllChips = !previousState.showAllChips)
+                }
+            }
         }
     }
 
@@ -149,6 +154,7 @@ class DigestViewModel @Inject constructor(
 sealed interface DigestCommand {
     data object ClickSubscribe : DigestCommand
     data object RefreshData : DigestCommand
+    data object ToggleShowAllChips : DigestCommand
     data class InputTopic(val query: String) : DigestCommand
     data object ClearArticles : DigestCommand
     data class ToggleTopicSelection(val topic: String) : DigestCommand
@@ -161,6 +167,7 @@ sealed interface DigestCommand {
 data class DigestState(
     val query: String = "",
     val subscriptions: Map<String, Boolean> = mapOf(),
+    val showAllChips: Boolean = false,
     val articles: List<Article> = listOf(),
     val isRefreshing: Boolean = false,
     val favoriteArticleUrls: Set<String> = emptySet()
