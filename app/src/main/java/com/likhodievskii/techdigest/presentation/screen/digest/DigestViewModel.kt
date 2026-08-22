@@ -17,6 +17,7 @@ import com.likhodievskii.techdigest.domain.usecase.favorite.RemoveFavoriteArticl
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
@@ -40,7 +41,7 @@ class DigestViewModel @Inject constructor(
     private val getAllFavoriteArticlesUseCase: GetAllFavoriteArticlesUseCase
 ) : ViewModel() {
     private val _state = MutableStateFlow(DigestState())
-    val state = _state
+    val state = _state.asStateFlow()
 
     init {
         observeSubscriptions()
@@ -166,9 +167,9 @@ sealed interface DigestCommand {
 
 data class DigestState(
     val query: String = "",
-    val subscriptions: Map<String, Boolean> = mapOf(),
+    val subscriptions: Map<String, Boolean> = emptyMap(),
     val showAllChips: Boolean = false,
-    val articles: List<Article> = listOf(),
+    val articles: List<Article> = emptyList(),
     val isRefreshing: Boolean = false,
     val favoriteArticleUrls: Set<String> = emptySet()
 ) {

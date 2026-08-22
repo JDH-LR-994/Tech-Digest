@@ -2,10 +2,9 @@
 
 package com.likhodievskii.techdigest.presentation.screen.digest
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Clear
@@ -36,7 +34,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -45,12 +42,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.likhodievskii.techdigest.presentation.component.ArticleCard
+import com.likhodievskii.techdigest.presentation.component.EmptyStateMessage
+import com.likhodievskii.techdigest.presentation.component.TechDigestTopAppBar
 import com.likhodievskii.techdigest.presentation.component.Title
 
 
@@ -81,28 +78,20 @@ fun DigestScreen(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             topBar = {
-                TopAppBar(
-                    title = {
-                        Text(text = "Tech Digest")
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                viewModel.processCommand(DigestCommand.ClearArticles)
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Clear,
-                                contentDescription = "Clear all articles"
-                            )
-                        }
+                TechDigestTopAppBar(
+                    text = "Tech Digest",
+                    onClearButtonClick = {
+                        viewModel.processCommand(DigestCommand.ClearArticles)
                     }
                 )
             }
         ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                contentPadding = innerPadding,
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = innerPadding.calculateBottomPadding() + 96.dp  // запас под панель
+                ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
@@ -192,19 +181,9 @@ fun DigestScreen(
                     }
                 } else {
                     item {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .padding(12.dp),
-                                text = "You don't have subscriptions",
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        EmptyStateMessage(
+                            message = "You don't have subscriptions"
+                        )
                     }
                 }
 
@@ -217,7 +196,7 @@ fun DigestScreen(
                         Title(text = "Articles (${state.articles.size})")
                     }
 
-                    items(state.articles) { article ->
+                    items(state.articles, key = { it.url }) { article ->
                         ArticleCard(
                             article = article,
                             isFavorite = article.url in state.favoriteArticleUrls,
